@@ -35,12 +35,12 @@ class TestIndexOptimize:
 
 
 class TestClassifier(DirectoriesMixin, FileSystemAssertsMixin, TestCase):
-    @mock.patch("documents.tasks.load_classifier")
+    @mock.patch("documents.classifier.load_classifier")
     def test_train_classifier_no_auto_matching(self, load_classifier) -> None:
         tasks.train_classifier()
         load_classifier.assert_not_called()
 
-    @mock.patch("documents.tasks.load_classifier")
+    @mock.patch("documents.classifier.load_classifier")
     def test_train_classifier_with_auto_tag(self, load_classifier) -> None:
         load_classifier.return_value = None
         Tag.objects.create(matching_algorithm=Tag.MATCH_AUTO, name="test")
@@ -49,7 +49,7 @@ class TestClassifier(DirectoriesMixin, FileSystemAssertsMixin, TestCase):
         load_classifier.assert_called_once()
         self.assertIsNotFile(settings.MODEL_FILE)
 
-    @mock.patch("documents.tasks.load_classifier")
+    @mock.patch("documents.classifier.load_classifier")
     def test_train_classifier_with_auto_type(self, load_classifier) -> None:
         load_classifier.return_value = None
         DocumentType.objects.create(matching_algorithm=Tag.MATCH_AUTO, name="test")
@@ -58,7 +58,7 @@ class TestClassifier(DirectoriesMixin, FileSystemAssertsMixin, TestCase):
         load_classifier.assert_called_once()
         self.assertIsNotFile(settings.MODEL_FILE)
 
-    @mock.patch("documents.tasks.load_classifier")
+    @mock.patch("documents.classifier.load_classifier")
     def test_train_classifier_with_auto_correspondent(self, load_classifier) -> None:
         load_classifier.return_value = None
         Correspondent.objects.create(matching_algorithm=Tag.MATCH_AUTO, name="test")
@@ -98,7 +98,7 @@ class TestClassifier(DirectoriesMixin, FileSystemAssertsMixin, TestCase):
 class TestSanityCheck:
     @pytest.fixture
     def mock_check_sanity(self, mocker) -> mock.MagicMock:
-        return mocker.patch("documents.tasks.sanity_checker.check_sanity")
+        return mocker.patch("documents.sanity_checker.check_sanity")
 
     def test_sanity_check_success(self, mock_check_sanity: mock.MagicMock) -> None:
         mock_check_sanity.return_value = SanityCheckMessages()
