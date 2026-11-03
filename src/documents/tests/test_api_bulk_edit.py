@@ -13,6 +13,7 @@ from documents.models import CustomField
 from documents.models import CustomFieldInstance
 from documents.models import Document
 from documents.models import DocumentType
+from documents.models import PaperlessTask
 from documents.models import StoragePath
 from documents.models import Tag
 from documents.models import Workflow
@@ -599,7 +600,14 @@ class TestBulkEditAPI(DirectoriesMixin, APITestCase):
             key: value for key, value in kwargs.items() if key != "update_callback"
         }
         self.assertEqual(args[0], [self.doc1.id])
-        self.assertEqual(kwargs, {"remote_ocr": False})
+        self.assertEqual(
+            kwargs,
+            {
+                "remote_ocr": False,
+                "user": self.user,
+                "trigger_source": PaperlessTask.TriggerSource.API_UPLOAD,
+            },
+        )
 
     @mock.patch("documents.views.bulk_edit.reprocess")
     def test_reprocess_documents_endpoint_remote_ocr(self, m) -> None:
@@ -624,7 +632,14 @@ class TestBulkEditAPI(DirectoriesMixin, APITestCase):
             key: value for key, value in kwargs.items() if key != "update_callback"
         }
         self.assertEqual(args[0], [self.doc1.id])
-        self.assertEqual(kwargs, {"remote_ocr": True})
+        self.assertEqual(
+            kwargs,
+            {
+                "remote_ocr": True,
+                "user": self.user,
+                "trigger_source": PaperlessTask.TriggerSource.API_UPLOAD,
+            },
+        )
 
     def _make_manual_workflow(self) -> Workflow:
         trigger = WorkflowTrigger.objects.create(

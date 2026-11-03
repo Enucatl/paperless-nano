@@ -52,6 +52,7 @@ USER_OPERATIONS = frozenset(
         "edit_pdf",
         "remove_password",
         "merge_as_versions",
+        "reprocess",
     },
 )
 # merge_as_versions doesn't queue any consume tasks

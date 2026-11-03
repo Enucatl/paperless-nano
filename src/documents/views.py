@@ -3532,6 +3532,7 @@ class PostDocumentView(GenericAPIView[Any]):
             created=created,
             asn=archive_serial_number,
             owner_id=request.user.id,
+            actor_id=request.user.id,
             custom_fields=custom_fields,
         )
 
