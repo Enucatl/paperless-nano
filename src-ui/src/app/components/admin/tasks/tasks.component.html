@@ -182,6 +182,10 @@
                   <small class="text-muted ms-1" i18n>({documentCount, plural, =1 {1 document} other {{{ documentCount }} documents}})</small>
                 }
               </div>
+              @if (task.operation; as operation) {
+                <div class="small">{{operation.name}}: {{operationStates[operation.status]?.label ?? operation.status}}</div>
+                <div class="small text-muted">{{operationStates[operation.status]?.help}}</div>
+              }
               <div class="small text-muted">
                 @if (taskShowsSeparateTypeLabel(task)) {
                   <span class="me-2">{{ task.task_type_display }}</span>
