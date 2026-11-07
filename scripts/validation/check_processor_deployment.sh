@@ -16,6 +16,7 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 docker network create "$network" >/dev/null
 docker run --rm --userns=host -d --name "$postgres" --network "$network" \
+	--tmpfs /var/lib/postgresql \
 	-e POSTGRES_PASSWORD=validation -e POSTGRES_DB=validation postgres:18 >/dev/null
 docker run --rm --userns=host -d --name "$redis" --network "$network" \
 	docker.io/library/redis:8 >/dev/null
