@@ -31,6 +31,7 @@ LEGACY_MODIFIED_FIELDS = {"delete": "deleted_at", "reprocess": "checksum"}
 QUEUED_OPERATIONS = frozenset(
     (
         *MODIFIED_FIELDS,
+        "set_language",
         "delete",
         "reprocess",
         "run_workflow",
