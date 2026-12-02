@@ -682,9 +682,7 @@ class ConsumerPlugin(
                     pk=self.metadata.actor_id,
                 ).first()
                 if actor is not None:
-                    from auditlog.context import (
-                        set_actor,  # type: ignore[import-untyped]
-                    )
+                    from auditlog.context import set_actor  # type: ignore[import-untyped]
 
                     with set_actor(actor):
                         original_document.save()

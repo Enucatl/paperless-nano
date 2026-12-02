@@ -1002,7 +1002,7 @@ describe('BulkEditorComponent', () => {
     )
   })
 
-  it('publishes one native language for the selected documents', () => {
+  it('queues a language change for the selected documents', () => {
     jest
       .spyOn(documentListViewService, 'selected', 'get')
       .mockReturnValue(new Set([3, 4]))
@@ -1014,10 +1014,11 @@ describe('BulkEditorComponent', () => {
     )
     expect(req.request.body).toEqual({
       documents: [3, 4],
+      from_webui: true,
       method: 'set_language',
       parameters: { language: 'und' },
     })
-    req.flush(true)
+    req.flush({ result: 'OK', task_id: 'language-task' })
     httpTestingController.match(() => true)
   })
 

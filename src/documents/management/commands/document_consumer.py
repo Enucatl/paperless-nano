@@ -24,9 +24,7 @@ from documents.consumption import _consume_file
 from documents.parsers import get_supported_file_extensions
 from paperless_services.filtering import FileFilter
 from paperless_services.watching import FileStabilityTracker
-from paperless_services.watching import (
-    TrackedFile,  # noqa: F401 - retain the public import path
-)
+from paperless_services.watching import TrackedFile  # noqa: F401 - retain the public import path
 
 logger = logging.getLogger("paperless.management.consumer")
 
