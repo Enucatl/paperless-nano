@@ -157,6 +157,7 @@ ARG RUNTIME_PACKAGES="\
   libmagic1 \
   media-types \
   zlib1g \
+  libzstd1 \
   poppler-utils"
 
 # Install basic runtime packages.

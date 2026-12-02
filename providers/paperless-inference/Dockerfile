@@ -11,7 +11,7 @@ RUN uv sync --frozen --no-dev --no-editable && uv pip check
 
 FROM python-base AS runtime
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends apt libapt-pkg7.0 zlib1g default-jre-headless ghostscript fonts-dejavu-core \
+    && apt-get install --yes --no-install-recommends apt libapt-pkg7.0 zlib1g libzstd1 default-jre-headless ghostscript fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/* \
     && python -m pip uninstall --yes pip \
     && rm -rf /usr/local/lib/python3.14/ensurepip \
