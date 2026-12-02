@@ -8,6 +8,7 @@ from django.apps import apps
 from django.core import serializers
 from django.db import connection
 
+from documents.bulk_operations import execute_bulk_operation
 from documents.job_state import document_revision
 from documents.models import Document
 from documents.models import SavedView
@@ -116,7 +117,8 @@ def test_distinct_languages_respect_filters_permissions_and_trash(rest_api_clien
 
 def test_bulk_language_edit_and_validation(admin_client, mocker):
     """Bulk publication updates revisions and rejects invalid values atomically."""
-    mocker.patch("documents.bulk_edit.bulk_update_documents.apply_async")
+    enqueue = mocker.patch("documents.views.execute_bulk_operation.apply_async")
+    enqueue.return_value.id = "language-task"
     first = DocumentFactory(language="en")
     second = DocumentFactory(language="")
     before = document_revision(first)
@@ -127,12 +129,17 @@ def test_bulk_language_edit_and_validation(admin_client, mocker):
     }
     response = admin_client.post("/api/documents/bulk_edit/", payload, format="json")
     assert response.status_code == 200
+    assert response.data["task_id"] == "language-task"
+    first.refresh_from_db()
+    assert document_revision(first) == before
+    execute_bulk_operation(**enqueue.call_args.kwargs["kwargs"])
     first.refresh_from_db()
     assert document_revision(first) != before
     assert list(Document.objects.values_list("language", flat=True)) == ["de", "de"]
     payload["parameters"]["language"] = "invalid"
     response = admin_client.post("/api/documents/bulk_edit/", payload, format="json")
     assert response.status_code == 400
+    enqueue.assert_called_once()
     assert list(Document.objects.values_list("language", flat=True)) == ["de", "de"]
 
 

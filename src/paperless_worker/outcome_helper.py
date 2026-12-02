@@ -69,10 +69,14 @@ def apply_outcome(
             update["wait_time_seconds"] = (
                 started - task["date_created"]
             ).total_seconds()
-    updated = tasks.filter(
-        status__in=(PaperlessTask.Status.PENDING, PaperlessTask.Status.STARTED),
-    ).filter(Q(date_started__isnull=True) | Q(date_started__lte=completed_at)).update(
-        **update,
+    updated = (
+        tasks.filter(
+            status__in=(PaperlessTask.Status.PENDING, PaperlessTask.Status.STARTED),
+        )
+        .filter(Q(date_started__isnull=True) | Q(date_started__lte=completed_at))
+        .update(
+            **update,
+        )
     )
     if updated:
         from documents.signals.handlers import BULK_OPERATION_TASK_NAME
