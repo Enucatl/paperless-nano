@@ -4,6 +4,7 @@ import base64
 import copy
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -13,6 +14,7 @@ import pytest
 from pypdf.errors import DependencyError, FileNotDecryptedError, PdfReadError
 
 from paperless_inference.paddle_ocr import (
+    ArchiveError,
     _parse_response,
     _prepare_pdf,
     _without_images,
@@ -378,3 +380,29 @@ async def test_archive_does_not_require_clean_page_images(
             str(source), config, _METADATA, archive_path=tmp_path / "archive.pdf"
         )
     generate.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [ValueError("PDF/A validation failed"), subprocess.CalledProcessError(1, "gs")],
+)
+async def test_archive_failure_is_reported_as_document_error(tmp_path, failure):
+    source = tmp_path / "source.pdf"
+    with fitz.open() as doc:
+        doc.new_page()
+        doc.save(source)
+    response = Mock()
+    response.json.return_value = _response("text")
+    config = AgentConfig(metadata_model="metadata", ocr_endpoint="http://paddle:8080")
+    with (
+        patch(
+            "niquests.AsyncSession.post", new_callable=AsyncMock, return_value=response
+        ),
+        patch(
+            "paperless_inference.archive.create_searchable_archive", side_effect=failure
+        ),
+        pytest.raises(ArchiveError),
+    ):
+        await run_paddle_ocr(
+            str(source), config, _METADATA, archive_path=tmp_path / "archive.pdf"
+        )

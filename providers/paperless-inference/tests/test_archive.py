@@ -75,6 +75,30 @@ def test_pdfa_preserves_native_text_vectors_and_image_resolution(archive_input):
         )
 
 
+def test_missing_graphics_state_is_normalized_before_conversion_retry(
+    archive_input, monkeypatch
+):
+    source, output, destination = archive_input
+    monkeypatch.setattr(
+        "paperless_inference.archive._validate_pdfa_2u", _validate_pdfa_2u
+    )
+    with pymupdf.open(source) as document:
+        page = document[1]
+        expected_pixels = page.get_pixmap().samples
+        stream = page.get_contents()[0]
+        document.update_stream(stream, b"/GSa gs\n" + document.xref_stream(stream))
+        document.saveIncr()
+    original = source.read_bytes()
+    output["source_sha256"] = hashlib.sha256(original).hexdigest()
+
+    create_searchable_archive(source, output, destination)
+
+    assert source.read_bytes() == original
+    with pymupdf.open(destination) as archive:
+        assert archive[1].get_pixmap().samples == expected_pixels
+        assert archive[1].get_text().strip() == "Recognized scan"
+
+
 @pytest.mark.parametrize("failure", ["source", "coverage", "count", "order"])
 def test_wrong_source_or_pages_cannot_be_archived(archive_input, failure):
     """Keep the original and previous archive when OCR no longer matches them."""

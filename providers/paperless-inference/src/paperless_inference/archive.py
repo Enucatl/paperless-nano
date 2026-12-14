@@ -88,7 +88,13 @@ def create_searchable_archive(source: Path, output: dict, destination: Path) -> 
                 conversion_source = temporary / "original.pdf"
                 original.save(conversion_source)
             converted = temporary / "archive.pdf"
-            _convert_to_pdfa(conversion_source, converted, temporary)
+            try:
+                _convert_to_pdfa(conversion_source, converted, temporary)
+            except subprocess.CalledProcessError:
+                repaired = temporary / "repaired.pdf"
+                if not _restore_missing_graphics_states(conversion_source, repaired):
+                    raise
+                _convert_to_pdfa(repaired, converted, temporary)
             with pymupdf.open(converted) as checked:
                 if len(checked) != len(original) or "pdfaid:part='2'" not in (
                     checked.get_xml_metadata().replace('"', "'")
@@ -132,6 +138,40 @@ def create_searchable_archive(source: Path, output: dict, destination: Path) -> 
             ):
                 raise ValueError("Original PDF changed during archive conversion")
             os.replace(finished, destination)
+
+
+def _restore_missing_graphics_states(source: Path, destination: Path) -> bool:
+    """Make undefined page graphics states no-ops without rewriting content streams."""
+    from pypdf import PdfWriter
+    from pypdf.generic import DictionaryObject, NameObject, NullObject
+
+    writer = PdfWriter(clone_from=source)
+    repaired = False
+    for page in writer.pages:
+        content = page.get_contents()
+        if content is None:
+            continue
+        resources = page.get("/Resources", DictionaryObject()).get_object()
+        states = resources.get("/ExtGState", DictionaryObject()).get_object()
+        missing = {
+            operands[0]
+            for operands, operator in content.operations
+            if operator == b"gs"
+            and len(operands) == 1
+            and isinstance(operands[0], NameObject)
+            and isinstance(states.get(operands[0], NullObject()), NullObject)
+        }
+        if missing:
+            states = DictionaryObject(states)
+            for name in missing:
+                states[name] = DictionaryObject()
+            resources = DictionaryObject(resources)
+            resources[NameObject("/ExtGState")] = states
+            page[NameObject("/Resources")] = resources
+            repaired = True
+    if repaired:
+        writer.write(destination)
+    return repaired
 
 
 def _add_known_font_unicode(document) -> bool:

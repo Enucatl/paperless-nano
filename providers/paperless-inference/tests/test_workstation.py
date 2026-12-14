@@ -12,6 +12,7 @@ from uuid import uuid4
 import pytest
 
 from paperless_inference.files import file_reference
+from paperless_inference.paddle_ocr import ArchiveError
 from paperless_inference.providers import MetadataProvider
 from paperless_inference.providers import PaddleOCRProvider
 from paperless_inference.workstation import APIError
@@ -155,6 +156,30 @@ def test_competing_claim_skips_computation(worker, monkeypatch):
     monkeypatch.setattr(instance, "compute", compute)
     assert instance.run_once() == 0
     compute.assert_not_called()
+
+
+def test_archive_failure_does_not_block_next_job(worker, monkeypatch, capsys):
+    instance, replies, calls = worker
+    parser, _ = parser_claim(monkeypatch)
+    metadata = metadata_claim(monkeypatch)
+    first, second = pending(parser), pending(metadata)
+    first["key"] = "parser.process"
+    first_base = instance.base(first["job_id"], first["key"])
+    second_base = instance.base(second["job_id"], second["key"])
+    replies[("GET", DISCOVERY)] = (200, [first, second])
+    replies[("POST", first_base + "claim/")] = (200, parser)
+    replies[("POST", second_base + "claim/")] = (200, metadata)
+    replies[("POST", second_base + "result/")] = (202, {"status": "staged"})
+    monkeypatch.setattr(
+        instance, "compute", Mock(side_effect=[ArchiveError("Invalid PDF/A"), {}])
+    )
+
+    assert instance.run_once() == 1
+    assert json.loads(capsys.readouterr().err)["job_id"] == first["job_id"]
+    assert [call[1] for call in calls if call[1].endswith("result/")] == [
+        second_base + "result/"
+    ]
+    assert not instance.pending.exists()
 
 
 def test_metadata_configuration_belongs_to_worker(worker, monkeypatch):
