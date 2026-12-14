@@ -866,6 +866,26 @@ describe('TasksComponent', () => {
     expect(dismissSpy).toHaveBeenCalledWith(tasks[3])
   })
 
+  it('shows a saved import and keeps its alert when opening the document', () => {
+    const dismissSpy = jest.spyOn(component, 'dismissTask')
+    component.pagedTasks.set([
+      {
+        ...tasks[0],
+        related_document_ids: [123],
+        operation: { name: 'parser.thumbnail', status: 'succeeded' },
+      },
+    ])
+    fixture.detectChanges()
+
+    expect(fixture.nativeElement.textContent).toContain('Document added.')
+    const link = fixture.debugElement.query(By.css('a[href="/documents/123"]'))
+    link.triggerEventHandler(
+      'click',
+      new MouseEvent('click', { ctrlKey: true })
+    )
+    expect(dismissSpy).not.toHaveBeenCalled()
+  })
+
   it('should auto refresh, allow toggle', () => {
     expect(reloadSpy).toHaveBeenCalledTimes(1)
     jest.advanceTimersByTime(5000)

@@ -17,6 +17,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from documents.filters import PaperlessTaskFilterSet
+from documents.models import DocumentJob
 from documents.models import PaperlessTask
 from paperless_testing.factories import DocumentFactory
 from paperless_testing.factories import PaperlessTaskFactory
@@ -83,6 +84,36 @@ class TestGetTasksV10:
 
         assert response.status_code == status.HTTP_200_OK
         assert response.data["results"][0]["related_document_ids"] == [12]
+
+    @pytest.mark.parametrize("published", [True, False])
+    def test_consume_alert_links_document_only_after_publication(
+        self,
+        admin_client: APIClient,
+        *,
+        published: bool,
+    ) -> None:
+        document = DocumentFactory()
+        job = DocumentJob.objects.create(
+            kind="consume",
+            status=DocumentJob.Status.ATTENTION,
+            timeout=60,
+            result={"payload": {"document_id": document.pk}} if published else {},
+        )
+        PaperlessTaskFactory(
+            task_id=str(job.pk),
+            task_type=PaperlessTask.TaskType.CONSUME_FILE,
+            status=PaperlessTask.Status.FAILURE,
+            result_data={
+                "error_message": "Completion callbacks may already have been delivered",
+            },
+        )
+
+        response = admin_client.get(ENDPOINT)
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["results"][0]["related_document_ids"] == (
+            [document.pk] if published else []
+        )
 
     def test_filter_by_task_type(self, admin_client: APIClient) -> None:
         """?task_type= filters results to tasks of that type only."""

@@ -179,6 +179,7 @@ export class TasksComponent
   private readonly toastService = inject(ToastService)
 
   readonly TaskSection = TaskSection
+  readonly PaperlessTaskType = PaperlessTaskType
   readonly sections = [
     TaskSection.NeedsAttention,
     TaskSection.InProgress,

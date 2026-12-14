@@ -10,6 +10,9 @@
                 <span class="fw-semibold">{{ doc.title || doc.original_filename }}</span>
                 <span class="badge text-bg-secondary ms-2">{{ statusLabels[doc.status] }}</span>
               </summary>
+              @if (doc.status === 'attention') {
+                <p class="small mt-2 mb-0" i18n>Paperless received this file and has no saved document recorded for this import. Check Tasks using the original filename, or ask an administrator to review the import before uploading it again.</p>
+              }
               <dl class="mt-2 mb-2 text-break">
                 <dt i18n>Original filename</dt>
                 <dd>{{ doc.original_filename }}</dd>

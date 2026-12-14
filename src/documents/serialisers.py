@@ -2537,8 +2537,7 @@ class TaskSerializerV10(OwnedObjectSerializer):
 
     operation = serializers.SerializerMethodField()
 
-    def get_operation(self, obj) -> dict | None:
-        """Expose the current finite operation without claim credentials."""
+    def _get_job(self, obj):
         from uuid import UUID
 
         from documents.models import DocumentJob
@@ -2558,10 +2557,14 @@ class TaskSerializerV10(OwnedObjectSerializer):
             self._operation_jobs = {
                 str(job.pk): job
                 for job in DocumentJob.objects.filter(pk__in=identifiers).only(
-                    "id", "result", "error"
+                    "id", "kind", "result", "error"
                 )
             }
-        job = self._operation_jobs.get(str(obj.task_id))
+        return self._operation_jobs.get(str(obj.task_id))
+
+    def get_operation(self, obj) -> dict | None:
+        """Expose the current finite operation without claim credentials."""
+        job = self._get_job(obj)
         if job is None:
             return None
         entries = list(job.result.get("invocations", {}).values())
@@ -2574,10 +2577,31 @@ class TaskSerializerV10(OwnedObjectSerializer):
                 }
         return None
 
-    related_document_ids = serializers.ListField(
-        child=serializers.IntegerField(),
-        read_only=True,
-    )
+    related_document_ids = serializers.SerializerMethodField()
+
+    def get_related_document_ids(self, obj) -> list[int]:
+        """Link imports that committed a document before a follow-up failed."""
+        ids = obj.related_document_ids
+        if ids or obj.task_type != PaperlessTask.TaskType.CONSUME_FILE:
+            return ids
+        if obj.status != PaperlessTask.Status.FAILURE:
+            return ids
+        job = self._get_job(obj)
+        if job is None or job.kind != "consume":
+            return ids
+        payload = job.result.get("payload")
+        if not isinstance(payload, dict):
+            return ids
+        document_id = payload.get("document_id")
+        request = self.context.get("request")
+        if (
+            document_id
+            and request
+            and permitted_document_ids(request.user).filter(pk=document_id).exists()
+        ):
+            return [document_id]
+        return ids
+
     task_type_display = serializers.CharField(
         source="get_task_type_display",
         read_only=True,

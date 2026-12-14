@@ -133,6 +133,9 @@
     </div>
   </div>
 
+  @if (section === TaskSection.NeedsAttention) {
+    <p class="small text-muted mb-2" i18n>Dismiss hides the task alert. It leaves documents and any unresolved work in place.</p>
+  }
   <div class="card border table-responsive mb-3">
     <table class="table table-striped align-middle shadow-sm mb-0 tasks-table">
       <thead>
@@ -182,9 +185,18 @@
                   <small class="text-muted ms-1" i18n>({documentCount, plural, =1 {1 document} other {{{ documentCount }} documents}})</small>
                 }
               </div>
+              @if (section === TaskSection.NeedsAttention && task.task_type === PaperlessTaskType.ConsumeFile && !duplicateDocumentId(task)) {
+                @if (task.related_document_ids?.[0]) {
+                  <div class="small" i18n>Document added. Open it to verify the import. Ask an administrator to review any unfinished follow-up.</div>
+                } @else {
+                  <div class="small" i18n>Search Documents to check whether the file was added before uploading it again.</div>
+                }
+              }
               @if (task.operation; as operation) {
                 <div class="small">{{operation.name}}: {{operationStates[operation.status]?.label ?? operation.status}}</div>
-                <div class="small text-muted">{{operationStates[operation.status]?.help}}</div>
+                @if (section !== TaskSection.NeedsAttention || operation.status !== 'succeeded') {
+                  <div class="small text-muted">{{operationStates[operation.status]?.help}}</div>
+                }
                 @if (operation.error) {
                   <div class="small text-danger">{{operation.error}}</div>
                 }
@@ -236,7 +248,7 @@
                 </button>
                 <ng-container *pngxIfPermissions="{ action: PermissionAction.View, type: PermissionType.Document }">
                   @if (task.related_document_ids?.[0]) {
-                    <a class="btn btn-sm btn-outline-primary" [routerLink]="['/documents', task.related_document_ids[0]]" (click)="dismissTask(task)">
+                    <a class="btn btn-sm btn-outline-primary" [routerLink]="['/documents', task.related_document_ids[0]]" (click)="$event.stopPropagation(); section !== TaskSection.NeedsAttention && dismissTask(task)">
                       <pngx-bs-icon name="file-text" class="me-1"></pngx-bs-icon><ng-container i18n>Open Document</ng-container>
                     </a>
                   }
