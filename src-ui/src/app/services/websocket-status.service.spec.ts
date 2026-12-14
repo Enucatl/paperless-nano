@@ -11,6 +11,7 @@ import {
 import { TestBed } from '@angular/core/testing'
 import WS from 'jest-websocket-mock'
 import { environment } from 'src/environments/environment'
+import { IncomingDocument } from '../data/incoming-document'
 import { DocumentService } from './rest/document.service'
 import { SettingsService } from './settings.service'
 import {
@@ -55,7 +56,77 @@ describe('ConsumerStatusService', () => {
   })
 
   afterEach(() => {
+    jest.useRealTimers()
     httpTestingController.verify()
+  })
+
+  it('refreshes incoming documents from REST when queued and published', async () => {
+    const url = `${environment.apiBaseUrl}incoming_documents/`
+    const queued: IncomingDocument = {
+      id: 'queued-id',
+      original_filename: 'scan.pdf',
+      title: 'scan',
+      received: '2026-12-14T00:00:00Z',
+      status: 'queued',
+      file_size: 123,
+      can_download: true,
+      can_preview: true,
+    }
+    const documents: IncomingDocument[][] = []
+    const subscription = websocketStatusService
+      .onIncomingDocuments()
+      .subscribe((rows) => documents.push(rows))
+
+    const initial = httpTestingController.expectOne(url)
+    websocketStatusService.connect()
+    await server.connected
+    httpTestingController.expectOne(url).flush({ results: [], next: null })
+    expect(initial.cancelled).toBe(true)
+    jest.useFakeTimers()
+
+    server.send({
+      type: WebsocketStatusType.INCOMING_DOCUMENTS_CHANGED,
+      data: { filename: 'ignored.pdf' },
+    })
+    server.send({ type: WebsocketStatusType.INCOMING_DOCUMENTS_CHANGED })
+    jest.advanceTimersByTime(50)
+    httpTestingController.expectOne(url).flush({
+      results: [queued],
+      next: `${url}?page=2`,
+    })
+    httpTestingController
+      .expectOne(`${url}?page=2`)
+      .flush({ results: [queued], next: null })
+    expect(documents).toEqual([[], [queued]])
+
+    server.send({
+      type: WebsocketStatusType.STATUS_UPDATE,
+      data: { task_id: queued.id, status: 'WORKING', current_progress: 50 },
+    })
+    jest.advanceTimersByTime(50)
+    httpTestingController.expectNone(url)
+
+    server.send({ type: WebsocketStatusType.INCOMING_DOCUMENTS_CHANGED })
+    jest.advanceTimersByTime(50)
+    httpTestingController.expectOne(url).flush({ results: [], next: null })
+    expect(documents).toEqual([[], [queued], []])
+
+    server.send({ type: WebsocketStatusType.INCOMING_DOCUMENTS_CHANGED })
+    jest.advanceTimersByTime(50)
+    httpTestingController.expectOne(url).flush(null, {
+      status: 503,
+      statusText: 'Unavailable',
+    })
+
+    server.send({
+      type: WebsocketStatusType.STATUS_UPDATE,
+      data: { task_id: queued.id, status: 'SUCCESS' },
+    })
+    jest.advanceTimersByTime(50)
+    const pending = httpTestingController.expectOne(url)
+    subscription.unsubscribe()
+    expect(pending.cancelled).toBe(true)
+    websocketStatusService.disconnect()
   })
 
   it('should update status on websocket processing progress', () => {

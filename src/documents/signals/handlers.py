@@ -25,6 +25,7 @@ from django.contrib.auth.models import User
 from django.db import close_old_connections
 from django.db import connections
 from django.db import models
+from django.db import transaction
 from django.db.models import Q
 from django.dispatch import receiver
 from django.utils import timezone
@@ -39,6 +40,7 @@ from documents.file_handling import delete_empty_directories
 from documents.models import Correspondent
 from documents.models import CustomField
 from documents.models import Document
+from documents.models import DocumentJob
 from documents.models import DocumentType
 from documents.models import PaperlessTask
 from documents.models import SavedView
@@ -494,6 +496,26 @@ def cleanup_custom_field_deletion(sender, instance: CustomField, **kwargs) -> No
         logger.debug(
             f"Removing custom field {instance} from sort field of {views_with_sort_updated} views",
         )
+
+
+@receiver(models.signals.post_save, sender=DocumentJob)
+def refresh_incoming_documents(
+    sender, instance: DocumentJob, *, raw, using, update_fields, **kwargs
+) -> None:
+    if (
+        raw
+        or instance.kind != "consume"
+        or instance.status == DocumentJob.Status.STAGING
+        or not instance.input.get("checksum")
+        or instance.input.get("parent_job_id")
+        or (update_fields is not None and not {"status", "cleaned"} & update_fields)
+    ):
+        return
+    transaction.on_commit(
+        DocumentsStatusManager().send_incoming_documents_changed,
+        using=using,
+        robust=True,
+    )
 
 
 @receiver(models.signals.post_save, sender=Document)

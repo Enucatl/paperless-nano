@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 
     from documents.plugins.helpers import DocumentsDeletedPayload
     from documents.plugins.helpers import DocumentUpdatedPayload
+    from documents.plugins.helpers import IncomingDocumentsChangedPayload
     from documents.plugins.helpers import PermissionsData
     from documents.plugins.helpers import StatusUpdatePayload
 
@@ -93,6 +94,14 @@ class StatusConsumer(AsyncWebsocketConsumer):
             await self.close()
         elif await self._can_view(event["data"]):
             await self.send(json.dumps(event))
+
+    async def incoming_documents_changed(
+        self, _event: IncomingDocumentsChangedPayload
+    ) -> None:
+        if not self._authenticated():
+            await self.close()
+        else:
+            await self.send(json.dumps({"type": "incoming_documents_changed"}))
 
     async def bulk_operation_status(self, event: dict) -> None:
         if not self._authenticated():

@@ -1,17 +1,29 @@
-import { Injectable, inject, signal } from '@angular/core'
-import { Subject } from 'rxjs'
+import { inject, Injectable, signal } from '@angular/core'
+import {
+  auditTime,
+  catchError,
+  filter,
+  merge,
+  of,
+  shareReplay,
+  startWith,
+  Subject,
+  switchMap,
+} from 'rxjs'
 import { environment } from 'src/environments/environment'
 import { BulkOperationStatus } from '../data/bulk-operation'
 import { User } from '../data/user'
 import { WebsocketDocumentUpdatedMessage } from '../data/websocket-document-updated-message'
 import { WebsocketDocumentsDeletedMessage } from '../data/websocket-documents-deleted-message'
 import { WebsocketProgressMessage } from '../data/websocket-progress-message'
+import { IncomingDocumentService } from './rest/incoming-document.service'
 import { SettingsService } from './settings.service'
 
 export enum WebsocketStatusType {
   STATUS_UPDATE = 'status_update',
   DOCUMENTS_DELETED = 'documents_deleted',
   DOCUMENT_UPDATED = 'document_updated',
+  INCOMING_DOCUMENTS_CHANGED = 'incoming_documents_changed',
   HEARTBEAT = 'heartbeat',
   BULK_OPERATION_STATUS = 'bulk_operation_status',
 }
@@ -106,6 +118,7 @@ export enum UploadState {
 })
 export class WebsocketStatusService {
   private readonly settingsService = inject(SettingsService)
+  private readonly incomingDocumentService = inject(IncomingDocumentService)
 
   private statusWebSocket: WebSocket
 
@@ -126,6 +139,17 @@ export class WebsocketStatusService {
   }
 
   private readonly connectionStatusSubject = new Subject<boolean>()
+  private readonly incomingDocumentsChanged = new Subject<void>()
+  private readonly incomingDocuments = merge(
+    this.incomingDocumentsChanged.pipe(auditTime(50)),
+    this.connectionStatusSubject.pipe(filter((connected) => connected))
+  ).pipe(
+    startWith(null),
+    switchMap(() =>
+      this.incomingDocumentService.list().pipe(catchError(() => of([])))
+    ),
+    shareReplay({ bufferSize: 1, refCount: true })
+  )
 
   private get(taskId: string, filename?: string) {
     let status =
@@ -225,6 +249,10 @@ export class WebsocketStatusService {
           )
           break
 
+        case WebsocketStatusType.INCOMING_DOCUMENTS_CHANGED:
+          this.incomingDocumentsChanged.next()
+          break
+
         case WebsocketStatusType.HEARTBEAT:
           // keep-alive from the server, see paperless.consumers.StatusConsumer
           break
@@ -258,6 +286,9 @@ export class WebsocketStatusService {
       return
     }
 
+    if (messageData.status === 'SUCCESS' || messageData.status === 'FAILED') {
+      this.incomingDocumentsChanged.next()
+    }
     let statusMessageGet = this.get(messageData.task_id, messageData.filename)
     let status = statusMessageGet.status
     let created = statusMessageGet.created
@@ -366,6 +397,10 @@ export class WebsocketStatusService {
 
   onDocumentUpdated() {
     return this.documentUpdatedSubject
+  }
+
+  onIncomingDocuments() {
+    return this.incomingDocuments
   }
 
   onConnectionStatus() {

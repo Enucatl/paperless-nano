@@ -100,6 +100,30 @@ class TestWebSockets:
         await communicator.disconnect()
 
     @pytest.mark.anyio
+    async def test_incoming_refresh_has_no_metadata(
+        self,
+        mocker: MockerFixture,
+    ) -> None:
+        mocker.patch(
+            "paperless.consumers.StatusConsumer._authenticated",
+            return_value=True,
+        )
+        communicator = WebsocketCommunicator(application, "/ws/status/")
+        connected, _ = await communicator.connect()
+        assert connected
+
+        channel_layer = get_channel_layer()
+        assert channel_layer is not None
+        await channel_layer.group_send(
+            "status_updates",
+            {"type": "incoming_documents_changed", "data": {"filename": "private.pdf"}},
+        )
+        assert await communicator.receive_json_from() == {
+            "type": "incoming_documents_changed",
+        }
+        await communicator.disconnect()
+
+    @pytest.mark.anyio
     async def test_status_update_check_perms(self, mocker: MockerFixture) -> None:
         user = mocker.MagicMock()
         user.is_authenticated = True

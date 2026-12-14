@@ -11,6 +11,7 @@ from uuid import uuid4
 import pytest
 from celery import signature
 from celery.exceptions import Ignore
+from django.db import transaction
 
 from documents import ingestion_jobs
 from documents import ingestion_storage
@@ -128,6 +129,31 @@ def test_worker_uses_staged_upload_after_web_scratch_disappears(
     parser.parse.assert_called_once()
     job.refresh_from_db()
     assert job.status == DocumentJob.Status.SUCCEEDED
+
+
+def test_incoming_refresh_after_admission_and_publication(
+    incoming: ConsumableDocument,
+    parser: type,
+    mocker: MockerFixture,
+) -> None:
+    observed = []
+
+    def observe(payload):
+        if payload == {"type": "incoming_documents_changed"}:
+            job = DocumentJob.objects.get()
+            observed.append((job.status, transaction.get_connection().in_atomic_block))
+
+    mocker.patch(
+        "documents.plugins.helpers.DocumentsStatusManager.send",
+        side_effect=observe,
+    )
+    with transaction.atomic():
+        job = ingestion_jobs.stage_consumption(incoming)
+        assert not observed
+
+    assert observed == [(DocumentJob.Status.QUEUED, False)]
+    ingestion_jobs.run_consumption(job.pk)
+    assert (DocumentJob.Status.COMMITTED, False) in observed
 
 
 def test_duplicate_delivery_does_not_repeat_document_or_workflow(

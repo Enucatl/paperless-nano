@@ -67,8 +67,15 @@ class DocumentUpdatedPayload(TypedDict):
     data: DocumentUpdatedData
 
 
+class IncomingDocumentsChangedPayload(TypedDict):
+    type: Literal["incoming_documents_changed"]
+
+
 WebsocketPayload: TypeAlias = (
-    StatusUpdatePayload | DocumentsDeletedPayload | DocumentUpdatedPayload
+    StatusUpdatePayload
+    | DocumentsDeletedPayload
+    | DocumentUpdatedPayload
+    | IncomingDocumentsChangedPayload
 )
 
 
@@ -151,6 +158,9 @@ class ProgressManager(BaseStatusManager):
 
 
 class DocumentsStatusManager(BaseStatusManager):
+    def send_incoming_documents_changed(self) -> None:
+        self.send({"type": "incoming_documents_changed"})
+
     def send_documents_deleted(self, documents: list[int]) -> None:
         payload: DocumentsDeletedPayload = {
             "type": "documents_deleted",
