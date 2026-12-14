@@ -15,6 +15,7 @@ import { SavedViewService } from 'src/app/services/rest/saved-view.service'
 import { SettingsService } from 'src/app/services/settings.service'
 import { ToastService } from 'src/app/services/toast.service'
 import { environment } from 'src/environments/environment'
+import { IncomingDocumentsComponent } from '../common/incoming-documents/incoming-documents.component'
 import { PageHeaderComponent } from '../common/page-header/page-header.component'
 import { ComponentWithPermissions } from '../with-permissions/with-permissions.component'
 import { SavedViewWidgetComponent } from './widgets/saved-view-widget/saved-view-widget.component'
@@ -28,6 +29,7 @@ import { WelcomeWidgetComponent } from './widgets/welcome-widget/welcome-widget.
   styleUrls: ['./dashboard.component.scss'],
   imports: [
     PageHeaderComponent,
+    IncomingDocumentsComponent,
     SavedViewWidgetComponent,
     StatisticsWidgetComponent,
     UploadFileWidgetComponent,

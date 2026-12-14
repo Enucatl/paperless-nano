@@ -1,0 +1,44 @@
+@if (documents | async; as incoming) {
+  @if (incoming.length) {
+    <section class="card shadow-sm mb-4" aria-labelledby="incoming-documents-heading">
+      <h2 class="card-header h5 mb-0" id="incoming-documents-heading" i18n>Incoming documents</h2>
+      <ul class="list-group list-group-flush">
+        @for (doc of incoming; track doc.id) {
+          <li class="list-group-item">
+            <details>
+              <summary class="text-break">
+                <span class="fw-semibold">{{ doc.title || doc.original_filename }}</span>
+                <span class="badge text-bg-secondary ms-2">{{ statusLabels[doc.status] }}</span>
+              </summary>
+              <dl class="mt-2 mb-2 text-break">
+                <dt i18n>Original filename</dt>
+                <dd>{{ doc.original_filename }}</dd>
+                <dt i18n>Received</dt>
+                <dd><time [attr.datetime]="doc.received">{{ doc.received | date:'medium' }}</time></dd>
+              </dl>
+              @if (doc.can_download) {
+                <a class="btn btn-sm btn-outline-primary me-2"
+                  [href]="incomingService.getDownloadUrl(doc.id)"
+                  target="_blank" rel="noopener"
+                  i18n>Download original</a>
+              }
+              @if (doc.can_preview) {
+                <button type="button" class="btn btn-sm btn-outline-primary"
+                  (click)="togglePreview(doc.id)"
+                  [attr.aria-expanded]="previewId() === doc.id"
+                  i18n>Preview</button>
+                @if (previewId() === doc.id) {
+                  <object [data]="incomingService.getPreviewUrl(doc.id) | safeUrl"
+                    class="d-block w-100 mt-2" height="400"
+                    [attr.aria-label]="doc.original_filename">
+                    <p i18n>Preview unavailable.</p>
+                  </object>
+                }
+              }
+            </details>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+}
