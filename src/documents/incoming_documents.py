@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 
 import magic
 import pathvalidate
-import pikepdf
 from django.db.models import BigIntegerField
 from django.db.models import Q
 from django.db.models.fields.json import KeyTextTransform
@@ -60,6 +59,8 @@ def preview_type(file: BinaryIO) -> str | None:
 
 
 def verified_preview_type(file: BinaryIO) -> str | None:
+    import pikepdf
+
     content_type = preview_type(file)
     try:
         if content_type == "application/pdf":
