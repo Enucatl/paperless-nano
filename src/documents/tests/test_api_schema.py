@@ -12,6 +12,20 @@ def api_schema():
     return generator.get_schema(request=None, public=True)
 
 
+def test_incoming_document_schema(api_schema: dict) -> None:
+    """Clients receive typed availability flags and binary originals."""
+    fields = api_schema["components"]["schemas"]["IncomingDocument"]["properties"]
+    assert fields["can_download"]["type"] == fields["can_preview"]["type"] == "boolean"
+    for action, types in (
+        ("download", {"application/octet-stream"}),
+        ("preview", {"application/pdf", "image/jpeg", "image/png"}),
+    ):
+        path = f"/api/incoming_documents/{{id}}/{action}/"
+        content = api_schema["paths"][path]["get"]["responses"]["200"]["content"]
+        assert content.keys() == types
+        assert all(media["schema"]["format"] == "binary" for media in content.values())
+
+
 class TestApiSchema(APITestCase):
     ENDPOINT = "/api/schema/"
 

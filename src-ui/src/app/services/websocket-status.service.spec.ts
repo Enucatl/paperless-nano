@@ -108,8 +108,26 @@ describe('ConsumerStatusService', () => {
 
     server.send({ type: WebsocketStatusType.INCOMING_DOCUMENTS_CHANGED })
     jest.advanceTimersByTime(50)
-    httpTestingController.expectOne(url).flush({ results: [], next: null })
+    httpTestingController.expectOne(url).flush(null, {
+      status: 503,
+      statusText: 'Unavailable',
+    })
     expect(documents).toEqual([[], [queued], []])
+    jest.advanceTimersByTime(1000)
+    httpTestingController
+      .expectOne(url)
+      .flush({ results: [queued], next: null })
+    expect(documents.at(-1)).toEqual([queued])
+
+    server.send({ type: WebsocketStatusType.INCOMING_DOCUMENTS_CHANGED })
+    jest.advanceTimersByTime(50)
+    httpTestingController.expectOne(url).flush(null, {
+      status: 403,
+      statusText: 'Forbidden',
+    })
+    expect(documents.at(-1)).toEqual([])
+    jest.advanceTimersByTime(2000)
+    httpTestingController.expectNone(url)
 
     server.send({ type: WebsocketStatusType.INCOMING_DOCUMENTS_CHANGED })
     jest.advanceTimersByTime(50)
@@ -117,6 +135,14 @@ describe('ConsumerStatusService', () => {
       status: 503,
       statusText: 'Unavailable',
     })
+
+    jest.advanceTimersByTime(1000)
+    httpTestingController.expectOne(url).flush(null, {
+      status: 503,
+      statusText: 'Unavailable',
+    })
+    jest.advanceTimersByTime(2000)
+    httpTestingController.expectNone(url)
 
     server.send({
       type: WebsocketStatusType.STATUS_UPDATE,

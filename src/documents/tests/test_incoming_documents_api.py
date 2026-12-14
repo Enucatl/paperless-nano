@@ -6,6 +6,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 
+from documents import incoming_documents
 from documents.data_models import ConsumableDocument
 from documents.data_models import DocumentMetadataOverrides
 from documents.data_models import DocumentSource
@@ -42,6 +43,20 @@ def visible_ids(client):
     response = client.get(LIST)
     assert response.status_code == 200
     return {entry["id"] for entry in response.json()["results"]}
+
+
+def test_list_opens_each_original_once(
+    stage, regular_user, user_client, mocker
+) -> None:
+    """A refresh checks availability and preview support in one open per row."""
+    jobs = [stage(uploader=regular_user), stage(uploader=regular_user)]
+    opened = mocker.spy(incoming_documents, "open_staged_input")
+
+    assert visible_ids(user_client) == {str(job.pk) for job in jobs}
+    assert opened.call_count == len(jobs)
+    for call in opened.call_args_list:
+        deferred = call.args[0].get_deferred_fields()
+        assert {"result", "configuration", "provider"} <= deferred
 
 
 def test_scopes_list_and_detail_by_trusted_uploader_and_source(

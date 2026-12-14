@@ -2,6 +2,7 @@ import { inject, Injectable, signal } from '@angular/core'
 import {
   auditTime,
   catchError,
+  EMPTY,
   filter,
   merge,
   of,
@@ -9,6 +10,7 @@ import {
   startWith,
   Subject,
   switchMap,
+  timer,
 } from 'rxjs'
 import { environment } from 'src/environments/environment'
 import { BulkOperationStatus } from '../data/bulk-operation'
@@ -146,7 +148,23 @@ export class WebsocketStatusService {
   ).pipe(
     startWith(null),
     switchMap(() =>
-      this.incomingDocumentService.list().pipe(catchError(() => of([])))
+      this.incomingDocumentService.list().pipe(
+        catchError(({ status }) => {
+          if (
+            status === 0 ||
+            status === 408 ||
+            status === 429 ||
+            status >= 500
+          ) {
+            return timer(1000).pipe(
+              switchMap(() => this.incomingDocumentService.list()),
+              catchError(() => EMPTY),
+              startWith([])
+            )
+          }
+          return of([])
+        })
+      )
     ),
     shareReplay({ bufferSize: 1, refCount: true })
   )

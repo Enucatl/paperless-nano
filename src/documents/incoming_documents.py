@@ -15,6 +15,8 @@ from django.db.models.functions import Cast
 from django.http import FileResponse
 from django.http import Http404
 from django.urls.converters import UUIDConverter
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from PIL import Image
 from rest_framework import serializers
 from rest_framework.decorators import action
@@ -88,8 +90,8 @@ class IncomingDocumentSerializer(serializers.ModelSerializer[DocumentJob]):
     title = serializers.CharField(source="input.overrides.title", allow_null=True)
     received = serializers.DateTimeField(source="created")
     file_size = serializers.SerializerMethodField()
-    can_download = serializers.SerializerMethodField()
-    can_preview = serializers.SerializerMethodField()
+    can_download = serializers.BooleanField(read_only=True)
+    can_preview = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = DocumentJob
@@ -110,19 +112,16 @@ class IncomingDocumentSerializer(serializers.ModelSerializer[DocumentJob]):
     def get_file_size(self, job: DocumentJob) -> int:
         return job.input["source_identity"][2]
 
-    def get_can_download(self, job: DocumentJob) -> bool:
+    def to_representation(self, instance: DocumentJob) -> dict:
+        """Derive both file flags from the same staged original."""
+        data = super().to_representation(instance)
         try:
-            with open_staged_input(job):
-                return True
+            with open_staged_input(instance) as file:
+                data["can_preview"] = preview_type(file) is not None
+                data["can_download"] = True
         except OSError:
-            return False
-
-    def get_can_preview(self, job: DocumentJob) -> bool:
-        try:
-            with open_staged_input(job) as file:
-                return preview_type(file) is not None
-        except OSError:
-            return False
+            data["can_download"] = data["can_preview"] = False
+        return data
 
 
 class IncomingDocumentViewSet(ReadOnlyModelViewSet[DocumentJob]):
@@ -131,10 +130,18 @@ class IncomingDocumentViewSet(ReadOnlyModelViewSet[DocumentJob]):
     pagination_class = StandardPagination
     lookup_value_regex = UUIDConverter.regex
 
+    @extend_schema(responses={(200, "application/octet-stream"): OpenApiTypes.BINARY})
     @action(detail=True)
     def download(self, request, pk=None):
         return self._serve_staged_input(inline=False)
 
+    @extend_schema(
+        responses={
+            (200, "application/pdf"): OpenApiTypes.BINARY,
+            (200, "image/jpeg"): OpenApiTypes.BINARY,
+            (200, "image/png"): OpenApiTypes.BINARY,
+        },
+    )
     @action(detail=True)
     def preview(self, request, pk=None):
         return self._serve_staged_input(inline=True)
@@ -174,6 +181,8 @@ class IncomingDocumentViewSet(ReadOnlyModelViewSet[DocumentJob]):
             return response
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return DocumentJob.objects.none()
         user = self.request.user
         jobs = (
             DocumentJob.objects.filter(
@@ -193,6 +202,7 @@ class IncomingDocumentViewSet(ReadOnlyModelViewSet[DocumentJob]):
                 result__payload__document_id__isnull=True,
             )
             .filter(Q(input__parent_job_id=None) | Q(input__parent_job_id__isnull=True))
+            .only("id", "created", "status", "input")
             .order_by("-created", "-pk")
         )
         if not user.is_active:
