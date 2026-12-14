@@ -262,6 +262,12 @@ the user or group's permissions. Superusers can also see mail and uploads
 admitted without an authenticated uploader. Incoming versions require current
 view permission on the root document.
 
+`GET /api/incoming_documents/{uuid}/download/` downloads the staged original.
+`GET /api/incoming_documents/{uuid}/preview/` serves verified PDF, JPEG, and PNG
+originals inline and returns HTTP 415 for other formats. Both actions require
+the same access as the detail endpoint and return HTTP 404 when the staged
+original is unavailable.
+
 ## Document Versions
 
 Document versions are file-level versions linked to one root document.
