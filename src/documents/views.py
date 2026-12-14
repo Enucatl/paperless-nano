@@ -2305,6 +2305,7 @@ class DocumentViewSet(
 
             async_task = consume_file.apply_async(
                 kwargs={"input_doc": input_doc, "overrides": overrides},
+                uploader_id=request.user.pk,
                 headers={"trigger_source": PaperlessTask.TriggerSource.WEB_UI},
             )
             logger.debug(
@@ -3425,6 +3426,7 @@ class PostDocumentView(GenericAPIView[Any]):
 
         async_task = consume_file.apply_async(
             kwargs={"input_doc": input_doc, "overrides": input_doc_overrides},
+            uploader_id=request.user.pk,
             headers={
                 "trigger_source": (
                     PaperlessTask.TriggerSource.WEB_UI

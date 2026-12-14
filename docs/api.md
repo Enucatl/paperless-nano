@@ -247,6 +247,21 @@ However, querying the tasks endpoint with the returned UUID e.g.
 `/api/tasks/?task_id={uuid}` will provide information on the state of the
 consumption including the ID of a created document if consumption succeeded.
 
+## Incoming documents
+
+`GET /api/incoming_documents/` lists staged documents awaiting consumption in
+newest-first order. `GET /api/incoming_documents/{uuid}/` returns a single
+incoming document using the consumption job UUID. Jobs leave the list when
+their document is published. Failed or rejected jobs can stay visible while
+their durable input is retained.
+
+Users can see their own authenticated API and web uploads. To let a user or
+group view documents from the consumption folder, grant **Can view incoming
+scanner documents** (`documents.view_incoming_documents`) in Django admin under
+the user or group's permissions. Superusers can also see mail and uploads
+admitted without an authenticated uploader. Incoming versions require current
+view permission on the root document.
+
 ## Document Versions
 
 Document versions are file-level versions linked to one root document.

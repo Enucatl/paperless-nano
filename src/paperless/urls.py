@@ -17,6 +17,7 @@ from drf_spectacular.views import SpectacularSwaggerView
 from rest_framework.routers import DefaultRouter
 
 from documents.consumer_api import ConsumerAPIView
+from documents.incoming_documents import IncomingDocumentViewSet
 from documents.operations_api import OperationCancelView
 from documents.operations_api import OperationClaimView
 from documents.operations_api import OperationFileView
@@ -83,6 +84,9 @@ api_router = DefaultRouter()
 api_router.register(r"correspondents", CorrespondentViewSet)
 api_router.register(r"document_types", DocumentTypeViewSet)
 api_router.register(r"documents", UnifiedSearchViewSet)
+api_router.register(
+    r"incoming_documents", IncomingDocumentViewSet, basename="incoming_documents"
+)
 api_router.register(r"logs", LogViewSet, basename="logs")
 api_router.register(r"tags", TagViewSet)
 api_router.register(r"saved_views", SavedViewViewSet)

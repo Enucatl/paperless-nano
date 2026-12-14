@@ -53,6 +53,7 @@ def stage_consumption(
     *,
     job_id: str | None = None,
     dispatch_options: dict | None = None,
+    uploader_id: int | None = None,
 ) -> DocumentJob:
     """Own a durable input copy before any producer publishes its task."""
     identifier = UUID(job_id) if job_id else uuid4()
@@ -74,6 +75,7 @@ def stage_consumption(
         job = DocumentJob.objects.create(
             id=identifier,
             kind="consume",
+            uploader_id=uploader_id,
             status=DocumentJob.Status.STAGING,
             timeout=settings.CELERY_TASK_TIME_LIMIT,
             dispatch_options=json.loads(transport_dumps(dispatch_options or {})),
@@ -484,7 +486,7 @@ def callbacks_complete(job: DocumentJob) -> bool:
 class DurableConsumeTask(DjangoTask):
     """Stage all existing call/signature forms at the Celery admission boundary."""
 
-    def apply_async(self, args=None, kwargs=None, **options):
+    def apply_async(self, args=None, kwargs=None, *, uploader_id=None, **options):
         """Replace legacy dataclass messages with a durable UUID before publication."""
         args = tuple(args or ())
         kwargs = dict(kwargs or {})
@@ -548,6 +550,7 @@ class DurableConsumeTask(DjangoTask):
                 overrides,
                 job_id=options.get("task_id"),
                 dispatch_options=retained,
+                uploader_id=uploader_id,
             )
             kwargs = {"job_id": str(job.pk)}
             options["task_id"] = str(job.pk)

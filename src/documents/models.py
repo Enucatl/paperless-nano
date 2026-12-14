@@ -55,6 +55,7 @@ class DocumentJob(models.Model):
         max_length=16, choices=Status.choices, default=Status.QUEUED
     )
     kind = models.CharField(max_length=16, default="reprocess")
+    uploader = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
     dispatch_options = models.JSONField(default=dict)
     input = models.JSONField(default=dict)
     configuration = models.JSONField(default=dict)
@@ -76,6 +77,7 @@ class DocumentJob(models.Model):
             ("process_metadata", "Can process external metadata work"),
             ("process_search", "Can process external search maintenance"),
             ("process_ingestion", "Can process external ingestion extensions"),
+            ("view_incoming_documents", "Can view incoming scanner documents"),
         ]
 
     def __str__(self) -> str:
