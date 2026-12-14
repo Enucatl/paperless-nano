@@ -21,6 +21,7 @@ from documents.data_models import DocumentMetadataOverrides
 from documents.data_models import DocumentSource
 from documents.jobs import RejectedResult
 from documents.jobs import job_directory
+from documents.models import Correspondent
 from documents.models import Document
 from documents.models import DocumentJob
 from documents.models import Workflow
@@ -225,6 +226,41 @@ def test_crash_after_commit_does_not_repeat_consumption(
 
     assert result["document_id"] == document.pk
     assert Document.objects.count() == 1
+    parser.parse.assert_called_once()
+
+
+@pytest.mark.parametrize("deleted", [False, True])
+def test_publish_with_correspondent_changed_after_preparation(
+    incoming: ConsumableDocument,
+    parser: type,
+    mocker: MockerFixture,
+    *,
+    deleted: bool,
+) -> None:
+    original = incoming.original_file.read_bytes()
+    correspondent = Correspondent.objects.create(name="Sender")
+    correspondent_id = correspondent.pk
+    job = ingestion_jobs.stage_consumption(
+        incoming,
+        DocumentMetadataOverrides(correspondent_id=correspondent_id),
+    )
+    stopped = mocker.patch("documents.ingestion.publish", side_effect=WorkerStopped)
+    with pytest.raises(WorkerStopped):
+        ingestion_jobs.run_consumption(job.pk)
+    mocker.stop(stopped)
+    job.refresh_from_db()
+    assert job.status == DocumentJob.Status.PREPARED
+    assert job.result["metadata"]["correspondent_id"] == correspondent_id
+
+    if deleted:
+        correspondent.delete()
+    result = ingestion_jobs.run_consumption(job.pk)
+
+    document = Document.objects.get(pk=result["document_id"])
+    assert document.source_path.read_bytes() == original
+    assert document.correspondent_id == (None if deleted else correspondent_id)
+    job.refresh_from_db()
+    assert job.status == DocumentJob.Status.SUCCEEDED
     parser.parse.assert_called_once()
 
 

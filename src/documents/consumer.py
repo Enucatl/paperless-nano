@@ -893,6 +893,17 @@ class ConsumerPlugin(
 
         self.log.debug("Saving record to database")
 
+        if self.metadata.correspondent_id is not None and not (
+            Correspondent.objects.select_for_update(no_key=True)
+            .filter(pk=self.metadata.correspondent_id)
+            .exists()
+        ):
+            self.log.warning(
+                "Correspondent %s was deleted before publication; saving without it",
+                self.metadata.correspondent_id,
+            )
+            self.metadata.correspondent_id = None
+
         if self.metadata.created is not None:
             create_date = self.metadata.created
             self.log.debug(
