@@ -209,10 +209,23 @@ def validate_result(
             validate_worker(result.get("worker"))
         except ValueError as error:
             raise InvalidParserResult(str(error)) from error
+    original_pdf = result["archive_type"] == "original_pdf"
+    if original_pdf and (
+        request["mime_type"] != "application/pdf"
+        or request["archive_policy"] == "never"
+        or result["archive"] is not None
+    ):
+        raise InvalidParserResult(
+            "Original PDF fallback requires a PDF without an uploaded archive"
+        )
     if identity == PARSER_CONTRACT:
         if result.keys() - ParserResult.__annotations__.keys():
             raise InvalidParserResult("Unknown external parser result fields")
-        if request["archive_policy"] == "always" and result["archive"] is None:
+        if (
+            request["archive_policy"] == "always"
+            and result["archive"] is None
+            and not original_pdf
+        ):
             raise InvalidParserResult("The external parser must supply an archive")
         if request["archive_policy"] == "never" and result["archive"] is not None:
             raise InvalidParserResult("The external parser must not supply an archive")
@@ -252,7 +265,7 @@ def validate_result(
             raise InvalidParserResult("Parser output is empty or aliases its source")
 
     archive_type = result["archive_type"]
-    if (result["archive"] is None and archive_type is not None) or (
+    if (result["archive"] is None and archive_type not in {None, "original_pdf"}) or (
         result["archive"] is not None and archive_type not in {"searchable_pdf", "pdfa"}
     ):
         raise InvalidParserResult("Parser archive type is invalid")

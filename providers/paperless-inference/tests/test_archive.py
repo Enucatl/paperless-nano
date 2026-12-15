@@ -9,7 +9,11 @@ import pymupdf
 import pytest
 from PIL import Image
 
-from paperless_inference.archive import _validate_pdfa_2u, create_searchable_archive
+from paperless_inference.archive import (
+    UnicodeMappingError,
+    _validate_pdfa_2u,
+    create_searchable_archive,
+)
 
 
 @pytest.fixture
@@ -73,6 +77,33 @@ def test_pdfa_preserves_native_text_vectors_and_image_resolution(archive_input):
         assert (
             document.xref_get_key(document.pdf_catalog(), "OutputIntents")[0] == "array"
         )
+
+
+def test_unicode_mapping_retry_adds_ocr_to_native_text_pages(
+    archive_input, monkeypatch
+):
+    source, output, destination = archive_input
+    original = source.read_bytes()
+    validations = 0
+
+    def validate(path):
+        nonlocal validations
+        validations += 1
+        if validations == 1:
+            raise UnicodeMappingError("Missing Unicode mapping")
+        _validate_pdfa_2u(path)
+
+    monkeypatch.setattr("paperless_inference.archive._validate_pdfa_2u", validate)
+    create_searchable_archive(source, output, destination)
+
+    assert validations == 2
+    assert source.read_bytes() == original
+    with pymupdf.open(destination) as archive:
+        assert len(archive) == 2
+        for page in archive:
+            assert page.get_text().strip() == "Recognized scan"
+            assert page.rect == pymupdf.Rect(0, 0, 300, 400)
+        assert archive[0].get_drawings()
 
 
 def test_missing_graphics_state_is_normalized_before_conversion_retry(
@@ -145,7 +176,7 @@ def test_invalid_conversion_preserves_existing_archive(archive_input, monkeypatc
     source, output, destination = archive_input
     destination.write_bytes(b"existing archive")
 
-    def copy_original(source, destination, temporary):
+    def copy_original(source, destination, temporary, *, outline_fonts=False):
         destination.write_bytes(source.read_bytes())
 
     monkeypatch.setattr("paperless_inference.archive._convert_to_pdfa", copy_original)

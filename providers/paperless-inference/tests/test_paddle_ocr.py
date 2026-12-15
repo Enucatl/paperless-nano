@@ -14,7 +14,6 @@ import pytest
 from pypdf.errors import DependencyError, FileNotDecryptedError, PdfReadError
 
 from paperless_inference.paddle_ocr import (
-    ArchiveError,
     _parse_response,
     _prepare_pdf,
     _without_images,
@@ -386,7 +385,7 @@ async def test_archive_does_not_require_clean_page_images(
     "failure",
     [ValueError("PDF/A validation failed"), subprocess.CalledProcessError(1, "gs")],
 )
-async def test_archive_failure_is_reported_as_document_error(tmp_path, failure):
+async def test_archive_failure_keeps_ocr_text_and_reports_fallback(tmp_path, failure):
     source = tmp_path / "source.pdf"
     with fitz.open() as doc:
         doc.new_page()
@@ -401,8 +400,12 @@ async def test_archive_failure_is_reported_as_document_error(tmp_path, failure):
         patch(
             "paperless_inference.archive.create_searchable_archive", side_effect=failure
         ),
-        pytest.raises(ArchiveError),
     ):
-        await run_paddle_ocr(
+        text, provenance, pages, _ = await run_paddle_ocr(
             str(source), config, _METADATA, archive_path=tmp_path / "archive.pdf"
         )
+
+    assert text == "text"
+    assert pages == 1
+    assert provenance["archive_fallback"]
+    assert not (tmp_path / "archive.pdf").exists()

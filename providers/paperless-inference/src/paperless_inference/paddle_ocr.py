@@ -4,6 +4,7 @@ import asyncio
 import base64
 import hashlib
 import html
+import logging
 import re
 import subprocess
 import time
@@ -18,8 +19,7 @@ from pypdf import PdfReader
 from paperless_inference.config import ProviderConfig as AgentConfig
 
 
-class ArchiveError(RuntimeError):
-    """This document could not be converted to a validated PDF/A archive."""
+logger = logging.getLogger(__name__)
 
 
 _IMAGE_FIELDS = {
@@ -247,6 +247,13 @@ async def run_paddle_ocr(
                 output,
                 archive_path,
             )
-        except (ValueError, subprocess.CalledProcessError) as error:
-            raise ArchiveError("PDF/A conversion or validation failed") from error
+        except (ValueError, subprocess.SubprocessError) as error:
+            if isinstance(error, subprocess.CalledProcessError):
+                reason = f"{error.cmd[0]} exited with status {error.returncode}"
+            elif isinstance(error, subprocess.TimeoutExpired):
+                reason = f"{error.cmd[0]} timed out"
+            else:
+                reason = str(error)
+            output["archive_fallback"] = reason
+            logger.warning("Using the original PDF as the archive: %s", reason)
     return text, output, page_count, elapsed

@@ -87,50 +87,12 @@ def create_searchable_archive(source: Path, output: dict, destination: Path) -> 
             if changed:
                 conversion_source = temporary / "original.pdf"
                 original.save(conversion_source)
-            converted = temporary / "archive.pdf"
             try:
-                _convert_to_pdfa(conversion_source, converted, temporary)
-            except subprocess.CalledProcessError:
-                repaired = temporary / "repaired.pdf"
-                if not _restore_missing_graphics_states(conversion_source, repaired):
-                    raise
-                _convert_to_pdfa(repaired, converted, temporary)
-            with pymupdf.open(converted) as checked:
-                if len(checked) != len(original) or "pdfaid:part='2'" not in (
-                    checked.get_xml_metadata().replace('"', "'")
-                ):
-                    raise ValueError(
-                        "Archive conversion did not produce a complete PDF/A-2"
-                    )
-                # Ghostscript can corrupt ToUnicode maps; add embedded OCR fonts afterward.
-                for index, page in enumerate(checked):
-                    if original[index].get_text().strip():
-                        continue
-                    _add_ocr_layer(page, pages[index]["prunedResult"])
-                # PDF/A requires the identity mapping MuPDF otherwise leaves implicit.
-                for xref in range(1, checked.xref_length()):
-                    if (
-                        checked.xref_get_key(xref, "Subtype")
-                        == ("name", "/CIDFontType2")
-                        and checked.xref_get_key(xref, "CIDToGIDMap")[0] == "null"
-                    ):
-                        checked.xref_set_key(xref, "CIDToGIDMap", "/Identity")
-                ElementTree.register_namespace(
-                    "pdfaid", "http://www.aiim.org/pdfa/ns/id/"
+                finished = _build_pdfa(original, conversion_source, pages, temporary)
+            except UnicodeMappingError:
+                finished = _build_pdfa(
+                    original, conversion_source, pages, temporary, outline_fonts=True
                 )
-                metadata = ElementTree.fromstring(checked.get_xml_metadata())
-                conformance = "{http://www.aiim.org/pdfa/ns/id/}conformance"
-                for node in metadata.iter():
-                    if conformance in node.attrib:
-                        node.set(conformance, "U")
-                    elif node.tag == conformance:
-                        node.text = "U"
-                checked.set_xml_metadata(
-                    ElementTree.tostring(metadata, encoding="unicode")
-                )
-                finished = temporary / "finished.pdf"
-                checked.save(finished, garbage=4, deflate=True)
-            _validate_pdfa_2u(finished)
             current_stat = source.stat()
             if (
                 not os.path.samestat(original_stat, current_stat)
@@ -138,6 +100,51 @@ def create_searchable_archive(source: Path, output: dict, destination: Path) -> 
             ):
                 raise ValueError("Original PDF changed during archive conversion")
             os.replace(finished, destination)
+
+
+def _build_pdfa(original, conversion_source, pages, temporary, *, outline_fonts=False):
+    import pymupdf
+
+    converted = temporary / "archive.pdf"
+    try:
+        _convert_to_pdfa(
+            conversion_source, converted, temporary, outline_fonts=outline_fonts
+        )
+    except subprocess.CalledProcessError:
+        repaired = temporary / "repaired.pdf"
+        if not _restore_missing_graphics_states(conversion_source, repaired):
+            raise
+        _convert_to_pdfa(repaired, converted, temporary, outline_fonts=outline_fonts)
+    with pymupdf.open(converted) as checked:
+        if len(checked) != len(original) or "pdfaid:part='2'" not in (
+            checked.get_xml_metadata().replace('"', "'")
+        ):
+            raise ValueError("Archive conversion did not produce a complete PDF/A-2")
+        # Ghostscript can corrupt ToUnicode maps; add embedded OCR fonts afterward.
+        for index, page in enumerate(checked):
+            if not outline_fonts and original[index].get_text().strip():
+                continue
+            _add_ocr_layer(page, pages[index]["prunedResult"])
+        # PDF/A requires the identity mapping MuPDF otherwise leaves implicit.
+        for xref in range(1, checked.xref_length()):
+            if (
+                checked.xref_get_key(xref, "Subtype") == ("name", "/CIDFontType2")
+                and checked.xref_get_key(xref, "CIDToGIDMap")[0] == "null"
+            ):
+                checked.xref_set_key(xref, "CIDToGIDMap", "/Identity")
+        ElementTree.register_namespace("pdfaid", "http://www.aiim.org/pdfa/ns/id/")
+        metadata = ElementTree.fromstring(checked.get_xml_metadata())
+        conformance = "{http://www.aiim.org/pdfa/ns/id/}conformance"
+        for node in metadata.iter():
+            if conformance in node.attrib:
+                node.set(conformance, "U")
+            elif node.tag == conformance:
+                node.text = "U"
+        checked.set_xml_metadata(ElementTree.tostring(metadata, encoding="unicode"))
+        finished = temporary / "finished.pdf"
+        checked.save(finished, garbage=4, deflate=True)
+    _validate_pdfa_2u(finished)
+    return finished
 
 
 def _restore_missing_graphics_states(source: Path, destination: Path) -> bool:
@@ -268,20 +275,37 @@ def _add_ocr_layer(page, result: dict) -> None:
             )
 
 
+class UnicodeMappingError(ValueError):
+    """veraPDF found glyphs with no valid Unicode mapping."""
+
+
 def _validate_pdfa_2u(source: Path) -> None:
     """Publish only PDFs that pass veraPDF's Unicode conformance profile."""
     result = subprocess.run(
         ["verapdf", "--flavour", "2u", "--format", "xml", str(source)],
-        check=True,
         capture_output=True,
         timeout=120,
     )
-    reports = ElementTree.fromstring(result.stdout).findall(".//validationReport")
+    try:
+        reports = ElementTree.fromstring(result.stdout).findall(".//validationReport")
+    except ElementTree.ParseError as error:
+        result.check_returncode()
+        raise ValueError("Invalid veraPDF report") from error
+    if len(reports) == 1 and reports[0].get("isCompliant") == "false":
+        if any(
+            rule.get("clause") == "6.2.11.7.2" and rule.get("status") == "failed"
+            for rule in reports[0].iter("rule")
+        ):
+            raise UnicodeMappingError("PDF/A-2u font Unicode mapping failed")
+        raise ValueError("Archive failed PDF/A-2u validation")
+    result.check_returncode()
     if len(reports) != 1 or reports[0].get("isCompliant") != "true":
         raise ValueError("Archive failed PDF/A-2u validation")
 
 
-def _convert_to_pdfa(source: Path, destination: Path, temporary: Path) -> None:
+def _convert_to_pdfa(
+    source: Path, destination: Path, temporary: Path, *, outline_fonts: bool = False
+) -> None:
     """Convert to PDF/A, omitting incompatible settings and rejecting PDF errors."""
     profile = Path("/usr/share/color/icc/ghostscript/srgb.icc")
     definition = temporary / "pdfa.ps"
@@ -305,6 +329,7 @@ def _convert_to_pdfa(source: Path, destination: Path, temporary: Path) -> None:
             "-dPDFACompatibilityPolicy=1",
             "-dPDFSTOPONERROR",
             "-sDEVICE=pdfwrite",
+            *(["-dNoOutputFonts"] if outline_fonts else []),
             "-sColorConversionStrategy=RGB",
             "-dAutoRotatePages=/None",
             "-dDownsampleColorImages=false",

@@ -611,6 +611,8 @@ class ConsumerPlugin(
                     )
 
                 publication_original = self.unmodified_original or self.working_copy
+                if parsed["archive_type"] == "original_pdf":
+                    archive_path = publication_original
                 if self.input_doc.job_id:
                     from documents.ingestion_storage import stage_outputs
 

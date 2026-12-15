@@ -1032,9 +1032,12 @@ preferred PDF output type, remote permission, and the implementation's own `sett
 snapshot. They do not expose Django models or permanent file paths. Results contain
 version, revision, provider identity, text (possibly empty), positive page count or
 null, ISO date/datetime or null, optional archive and thumbnail references, and
-`archive_type` (`searchable_pdf`, `pdfa`, or null). File references contain a relative
-path, SHA-256 digest and byte size. Use `resolve_reference` and `file_reference` to
-read the input and describe output files inside the supplied output directory.
+`archive_type` (`searchable_pdf`, `pdfa`, `original_pdf`, or null). The Paddle OCR
+worker can use `original_pdf` when PDF/A generation fails. It submits the OCR text,
+and the server copies the original PDF into the archive. File references contain
+a relative path, SHA-256 digest and byte size. Use `resolve_reference` and
+`file_reference` to read the input and describe output files inside the supplied
+output directory.
 
 ### Installation and minimal replacement
 

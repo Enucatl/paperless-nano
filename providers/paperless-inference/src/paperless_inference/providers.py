@@ -197,6 +197,12 @@ class PaddleOCRProvider:
             return text, provenance, pages, archive
 
         text, provenance, pages, archive = asyncio.run(run())
+        archive_type = None
+        if "archive_fallback" in provenance:
+            archive_type = "original_pdf"
+            archive = None
+        elif archive:
+            archive_type = "pdfa"
         return {
             "version": 1,
             "revision": request["revision"],
@@ -206,7 +212,7 @@ class PaddleOCRProvider:
             "page_count": pages,
             "date": None,
             "archive": file_reference(root, archive) if archive else None,
-            "archive_type": "pdfa" if archive else None,
+            "archive_type": archive_type,
             "thumbnail": None,
             "provenance": provenance,
         }

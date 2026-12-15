@@ -292,7 +292,9 @@ def _prepare(job: DocumentJob) -> None:
             ),
             "archive": None,
         }
-        if parsed["archive"] and not thumbnail_only:
+        if not thumbnail_only and parsed["archive_type"] == "original_pdf":
+            result["archive"] = _file_result(directory, source, "archive.pdf")
+        elif parsed["archive"] and not thumbnail_only:
             result["archive"] = _file_result(
                 directory,
                 resolve_reference(directory, parsed["archive"]),

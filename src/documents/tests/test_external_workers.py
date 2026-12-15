@@ -246,6 +246,29 @@ def test_metadata_workers_are_interchangeable(sample_doc, external, implementati
     assert job.result["invocations"]["metadata"]["result"]["worker"] == result["worker"]
 
 
+@pytest.mark.parametrize("archive_policy", ["auto", "always", "never"])
+def test_external_original_pdf_archive(sample_doc, external, settings, archive_policy):
+    settings.ARCHIVE_FILE_GENERATION = archive_policy
+    client, _ = external
+    original = sample_doc.source_path.read_bytes()
+    job, base, claim = parser_claim(sample_doc, client)
+    result = parser_result(claim)
+    result["archive_type"] = "original_pdf"
+    body = {"token": claim["token"], "result": result}
+    assert client.post(base + "result/", body, format="json").status_code == 202
+
+    if archive_policy == "never":
+        with pytest.raises(RejectedResult, match="Original PDF fallback"):
+            jobs.run_reprocess(job.pk)
+        return
+
+    jobs.run_reprocess(job.pk)
+    sample_doc.refresh_from_db()
+    assert sample_doc.content == result["text"]
+    assert sample_doc.archive_path.read_bytes() == original
+    assert sample_doc.source_path.read_bytes() == original
+
+
 @pytest.mark.parametrize(
     "change",
     [

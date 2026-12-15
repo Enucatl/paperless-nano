@@ -16,7 +16,6 @@ import niquests
 from paperless_inference.config import endpoint
 from paperless_inference.files import relative_path
 from paperless_inference.files import resolve_reference
-from paperless_inference.paddle_ocr import ArchiveError
 from paperless_inference.providers import MetadataProvider
 from paperless_inference.providers import PaddleOCRProvider
 
@@ -251,16 +250,7 @@ class Workstation:
                 raise
             if claim.get("status") != "leased":
                 continue
-            try:
-                result = self.compute(claim, base)
-            except ArchiveError as error:
-                # Leave the claim for the core's existing expiry and retry limit.
-                print(
-                    json.dumps({"job_id": operation["job_id"], "error": str(error)}),
-                    file=sys.stderr,
-                    flush=True,
-                )
-                continue
+            result = self.compute(claim, base)
             record = {
                 "job_id": operation["job_id"],
                 "key": operation["key"],
