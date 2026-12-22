@@ -32,6 +32,7 @@ export enum WebsocketStatusType {
 
 // see ProgressStatusOptions in src/documents/plugins/helpers.py
 export enum FileStatusPhase {
+  QUEUED = -1,
   STARTED = 0,
   UPLOADING = 1,
   WORKING = 2,
@@ -77,6 +78,7 @@ export class FileStatus {
 
   getProgress(): number {
     switch (this.phase) {
+      case FileStatusPhase.QUEUED:
       case FileStatusPhase.STARTED:
         return 0.0
       case FileStatusPhase.UPLOADING:
@@ -173,7 +175,10 @@ export class WebsocketStatusService {
     let status =
       this.consumerStatus().find((e) => e.taskId == taskId) ||
       this.consumerStatus().find(
-        (e) => e.filename == filename && e.taskId == null
+        (e) =>
+          e.filename == filename &&
+          e.taskId == null &&
+          e.phase !== FileStatusPhase.QUEUED
       )
     let created = false
     if (!status) {

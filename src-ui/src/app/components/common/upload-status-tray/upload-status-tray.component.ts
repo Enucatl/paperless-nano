@@ -130,6 +130,7 @@ export class UploadStatusTrayComponent extends ComponentWithPermissions {
 
   getStatusColor(status: FileStatus) {
     switch (status.phase) {
+      case FileStatusPhase.QUEUED:
       case FileStatusPhase.UPLOADING:
       case FileStatusPhase.STARTED:
       case FileStatusPhase.WORKING:

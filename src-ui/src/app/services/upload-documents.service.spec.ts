@@ -66,6 +66,29 @@ describe('UploadDocumentsService', () => {
       .forEach((req) => req.flush('123-456'))
   })
 
+  it('shares three upload slots across selections and releases them on success and failure', () => {
+    const endpoint = `${environment.apiBaseUrl}documents/post_document/`
+    const files = Array.from(
+      { length: 5 },
+      (_, i) => new File(['pdf'], `${i}.pdf`)
+    )
+    uploadDocumentsService.uploadFiles(files.slice(0, 4))
+    uploadDocumentsService.uploadFiles(files.slice(4))
+
+    const active = httpTestingController.match(endpoint)
+    expect(active).toHaveLength(3)
+    expect(
+      websocketStatusService.getConsumerStatus(FileStatusPhase.QUEUED)
+    ).toHaveLength(2)
+
+    active[0].flush('first')
+    const fourth = httpTestingController.expectOne(endpoint)
+    active[1].flush({}, { status: 403, statusText: 'Forbidden' })
+    httpTestingController.expectOne(endpoint).flush('fifth')
+    fourth.flush('fourth')
+    active[2].flush('third')
+  })
+
   it('emits when uploads start', () => {
     const startedSpy = jest.fn()
     uploadDocumentsService.onUploadsStarted().subscribe(startedSpy)
@@ -149,7 +172,7 @@ describe('UploadDocumentsService', () => {
     req[0].flush(
       {},
       {
-        status: 500,
+        status: 403,
         statusText: 'failed',
       }
     )
