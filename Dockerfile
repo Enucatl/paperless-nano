@@ -27,6 +27,11 @@ RUN set -eux \
   && ./node_modules/.bin/ng build --configuration production
 RUN hardlink --ignore-time /src/src/documents/static/frontend/
 
+# Build Supercronic with the patched Go standard library.
+FROM docker.io/library/golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS compile-supercronic
+ARG SUPERCRONIC_VERSION=0.2.52
+RUN CGO_ENABLED=0 go install github.com/aptible/supercronic@v${SUPERCRONIC_VERSION}
+
 # Stage: s6-overlay-base
 # Purpose: Installs s6-overlay and rootfs
 # Comments:
@@ -102,9 +107,6 @@ ARG TARGETARCH
 # Can be workflow provided, defaults set for manual building
 ARG JBIG2ENC_VERSION=0.30
 
-# Supercronic is a static binary; no Go runtime or additional libraries are needed.
-ARG SUPERCRONIC_VERSION=0.2.51
-
 # Set Python environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -171,7 +173,7 @@ RUN set -eux; \
     jbig2enc_deb="jbig2enc_${JBIG2ENC_VERSION}-1_${TARGETARCH}.deb"; \
   echo "Installing system packages" \
     && apt-get update \
-    && apt-get install --yes --quiet --no-install-recommends apt libapt-pkg7.0 ${RUNTIME_PACKAGES} \
+    && apt-get install --yes --quiet --no-install-recommends apt libapt-pkg7.0 login.defs passwd ${RUNTIME_PACKAGES} \
     && echo "Installing pre-built updates" \
       && curl --fail --silent --no-progress-meter --show-error --location --remote-name-all \
         "https://github.com/paperless-ngx/builder/releases/download/jbig2enc-trixie-v${JBIG2ENC_VERSION}/${jbig2enc_deb}" \
@@ -186,19 +188,7 @@ RUN set -eux; \
     && echo "Configuring interactive shells to source the s6 container environment" \
       && echo '. /etc/profile.d/contenv.sh' >> /etc/bash.bashrc
 
-RUN set -eux; \
-    case "${TARGETARCH}" in \
-      amd64) SUPERCRONIC_SHA256=cc232108374e8e2b537045f2d5eaa1229f619db314c3ba6a14d38b35dc0aa123 ;; \
-      arm64) SUPERCRONIC_SHA256=4ae22576a78223d8ccdf5f3b3660a5cbb5288416bf0ca96afc4a36d195932b94 ;; \
-      *) exit 1 ;; \
-    esac; \
-    curl --fail --silent --show-error --location \
-      "https://github.com/aptible/supercronic/releases/download/v${SUPERCRONIC_VERSION}/supercronic-linux-${TARGETARCH}" \
-      --output /usr/local/bin/supercronic; \
-    echo "${SUPERCRONIC_SHA256}  /usr/local/bin/supercronic" > /tmp/supercronic.sha256; \
-    sha256sum --check /tmp/supercronic.sha256; \
-    rm /tmp/supercronic.sha256; \
-    chmod 755 /usr/local/bin/supercronic
+COPY --from=compile-supercronic /go/bin/supercronic /usr/local/bin/supercronic
 
 WORKDIR /usr/src/paperless/src/
 
