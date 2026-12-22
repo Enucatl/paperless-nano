@@ -46,15 +46,17 @@ def test_blank_secret_preserves_existing_environment(monkeypatch, tmp_path):
 @pytest.mark.parametrize(
     ("outcomes", "delays", "error"),
     [
-        ([429, "flex"], [2], None),
+        ([429, "flex"], [9], None),
         (["transport", 503, "flex"], [2, 4], None),
-        ([429, 429, 429], [2, 4], "exhausted"),
+        ([429, 429, 429], [9, 9], "exhausted"),
         ([400], [], "HTTP 400"),
         (["default"], [], "did not confirm"),
         ([None], [], "did not confirm"),
     ],
 )
-async def test_flex_payload_and_retries(monkeypatch, tmp_path, outcomes, delays, error):
+async def test_flex_payload_and_retries(
+    monkeypatch, tmp_path, caplog, outcomes, delays, error
+):
     """Exercise actual shared-client serialization and retry classification."""
     import asyncio
     from unittest.mock import AsyncMock
@@ -88,6 +90,8 @@ async def test_flex_payload_and_retries(monkeypatch, tmp_path, outcomes, delays,
             continue
         response = niquests.Response()
         response.status_code = outcome if isinstance(outcome, int) else 200
+        if outcome == 429:
+            response.headers["Retry-After"] = "9"
         response.json = lambda tier=outcome: {
             "choices": [{"message": {"content": '{"title":"Invoice"}'}}],
             **({"service_tier": tier} if tier is not None else {}),
@@ -112,6 +116,9 @@ async def test_flex_payload_and_retries(monkeypatch, tmp_path, outcomes, delays,
     assert "dedicated-key" not in repr(MetadataProvider().configuration)
     assert [call.args[0] for call in sleep.await_args_list] == delays
     assert post.await_count == len(outcomes)
+    for status in (outcome for outcome in outcomes if isinstance(outcome, int)):
+        assert f"HTTP {status} (service tier: flex," in caplog.text
+    assert "dedicated-key" not in caplog.text
     assert [call.args[0] for call in timeout.call_args_list] == [550] + [180] * len(
         outcomes
     )

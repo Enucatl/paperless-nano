@@ -20,7 +20,7 @@ dependencies = [
   "pydantic>=2",
   "pymupdf==1.27.2.3",
   "pypdf>=6.19",
-  "shared-inference @ git+https://github.com/Enucatl/shared-inference.git@8fe5f2e1ba8eb2dc65166d60d141b8fb28f77049",
+  "shared-inference @ git+https://github.com/Enucatl/shared-inference.git@4f6dfc593367737cff20938344b63481cf5a9162",
 ]
 
 [dependency-groups]

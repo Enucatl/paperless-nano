@@ -237,7 +237,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.0" },
     { name = "pymupdf", specifier = "==1.27.2.3" },
     { name = "pypdf", specifier = ">=6.19" },
-    { name = "shared-inference", git = "https://github.com/Enucatl/shared-inference.git?rev=8fe5f2e1ba8eb2dc65166d60d141b8fb28f77049" },
+    { name = "shared-inference", git = "https://github.com/Enucatl/shared-inference.git?rev=4f6dfc593367737cff20938344b63481cf5a9162" },
 ]
 
 [package.metadata.requires-dev]
@@ -510,7 +510,7 @@ wheels = [
 [[package]]
 name = "shared-inference"
 version = "0.1.0"
-source = { git = "https://github.com/Enucatl/shared-inference.git?rev=8fe5f2e1ba8eb2dc65166d60d141b8fb28f77049#8fe5f2e1ba8eb2dc65166d60d141b8fb28f77049" }
+source = { git = "https://github.com/Enucatl/shared-inference.git?rev=4f6dfc593367737cff20938344b63481cf5a9162#4f6dfc593367737cff20938344b63481cf5a9162" }
 dependencies = [
     { name = "niquests" },
     { name = "opentelemetry-api" },
