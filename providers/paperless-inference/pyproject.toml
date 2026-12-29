@@ -19,7 +19,7 @@ dependencies = [
   "niquests>=3",
   "pydantic>=2",
   "pymupdf==1.27.2.3",
-  "pypdf>=6.19",
+  "pypdf>=7.2",
   "shared-inference @ git+https://github.com/Enucatl/shared-inference.git@4f6dfc593367737cff20938344b63481cf5a9162",
 ]
 

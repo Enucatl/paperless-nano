@@ -138,7 +138,10 @@ ARG RUNTIME_PACKAGES="\
   # PostgreSQL
   postgresql-client \
   # MySQL / MariaDB
+  libmariadb3 \
   mariadb-client \
+  mariadb-client-core \
+  mariadb-common \
   # OCRmyPDF dependencies
   tesseract-ocr \
   tesseract-ocr-eng \
