@@ -71,6 +71,8 @@ async def complete(
         key = read_secret("OPENROUTER_API_KEY")
 
     kwargs.pop("metadata", None)
+    if remote and "reasoning_effort" in kwargs:
+        kwargs["reasoning"] = {"effort": kwargs.pop("reasoning_effort")}
     flex = kwargs.get("service_tier") == "flex"
     attempt_timeout = 180 if flex else 120
     async with niquests.AsyncSession(timeout=attempt_timeout) as session:

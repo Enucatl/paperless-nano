@@ -75,9 +75,14 @@ class ProviderConfig:
         if "max_completion_tokens" in kwargs:
             kwargs.pop("max_tokens", None)
         json.dumps(kwargs, allow_nan=False)
+        metadata_endpoint = endpoint("INFERENCE_METADATA_ENDPOINT")
+        host = urlsplit(metadata_endpoint).hostname
+        model = model.removeprefix("openrouter/")
+        if host != "openrouter.ai" and not host.endswith(".openrouter.ai"):
+            model = model.removeprefix("openai/")
         return cls(
-            metadata_endpoint=endpoint("INFERENCE_METADATA_ENDPOINT"),
-            metadata_model=model.removeprefix("openrouter/").removeprefix("openai/"),
+            metadata_endpoint=metadata_endpoint,
+            metadata_model=model,
             metadata_prompt=files("paperless_inference")
             .joinpath("metadata_prompt.txt")
             .read_text(),
